@@ -3,6 +3,10 @@
 #include <Arduino.h>
 #include "PIDReportType.h"
 
+#ifndef FFB_DEBUG
+#define FFB_DEBUG 0  // Set to 1 to enable FFB debug output over Serial
+#endif
+
 class PIDReportHandler {
 public:
 	PIDReportHandler();
@@ -27,8 +31,10 @@ public:
 	// This function must be called during initialization.
 	void EnableDefaultEffect(const TEffectState &effect);
 
+#if FFB_DEBUG
 	// Debug prints the effect at the specified id.
 	void PrintEffect(uint8_t id);
+#endif
 
 	//ffb state structures
 	uint8_t GetNextFreeEffect(void);

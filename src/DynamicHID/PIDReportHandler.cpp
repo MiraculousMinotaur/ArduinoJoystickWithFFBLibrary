@@ -1,6 +1,6 @@
 #include "PIDReportHandler.h"
 
-#if 0  // Set to 1 to enable FFB debug output over Serial
+#if FFB_DEBUG
 #define DEBUG_PRINT(x)	Serial.print(x)
 #define DEBUG_PRINTLN(x)	Serial.println(x)
 #else
@@ -23,18 +23,24 @@ PIDReportHandler::~PIDReportHandler()
 void PIDReportHandler::EnableDefaultEffect(const TEffectState &effect)
 {
 	memcpy(&g_EffectStates[0], &effect, sizeof(TEffectState));
+	g_EffectStates[0].state = MEFFECTSTATE_ALLOCATED;
 	const uint8_t id = GetNextFreeEffect();
+	if (id == 0)
+		return;
 	memcpy(&g_EffectStates[id], &g_EffectStates[0], sizeof(TEffectState));
+#if FFB_DEBUG
 	if (id != 1)
 	{
 		DEBUG_PRINT("nextEID != 1: ");
 		DEBUG_PRINTLN(id);
 	}
+#endif
 	StartEffect(id);
 	DEBUG_PRINT("Enabled default effect: ");
 	DEBUG_PRINTLN(g_EffectStates[id].duration);
 }
 
+#if FFB_DEBUG
 void PIDReportHandler::PrintEffect(uint8_t id)
 {
 	DEBUG_PRINT("Effect ");
@@ -89,6 +95,7 @@ void PIDReportHandler::PrintEffect(uint8_t id)
 	DEBUG_PRINT("  deadBand ");
 	DEBUG_PRINTLN(g_EffectStates[id].conditions[0].deadBand);
 }
+#endif
 
 uint8_t PIDReportHandler::GetNextFreeEffect(void)
 {
@@ -262,7 +269,7 @@ void PIDReportHandler::SetEffect(USB_FFBReport_SetEffect_Output_Data_t* data)
 
 	DEBUG_PRINT("dX: ");
 	DEBUG_PRINT(effect->directionX);
-	DEBUG_PRINT(" dX: ");
+	DEBUG_PRINT(" dY: ");
 	DEBUG_PRINT(effect->directionY);
 	DEBUG_PRINT(" eT: ");
 	DEBUG_PRINT(effect->effectType);
@@ -371,7 +378,9 @@ void PIDReportHandler::UppackUsbData(uint8_t* data, uint16_t len)
 	case 5:
 		DEBUG_PRINTLN("SetConstantForce");
 		SetConstantForce((USB_FFBReport_SetConstantForce_Output_Data_t*)data, &g_EffectStates[effectId]);
+#if FFB_DEBUG
 		PrintEffect(effectId);
+#endif
 		break;
 	case 6:
 		DEBUG_PRINTLN("SetRampForce");

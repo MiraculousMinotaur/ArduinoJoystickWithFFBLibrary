@@ -2,6 +2,12 @@
 
 ## Statement
 
+### v1.1.0 (Linux Force Feedback Support):
+
+1. Added `StartDelay` (usage `0xA7`) to the HID PID descriptor and `USB_FFBReport_SetEffect_Output_Data_t` for Linux `hid-pidff` driver compatibility, and fixed `DownloadForceSample` Report Count (`2`).
+2. Fixed `StopEffect()`/`FreeEffect()` RAM pool accounting and zero-initialized `g_EffectStates`.
+3. Added `EnableAutoCenter()` default spring effect support and ensured `getForce()` also polls USB PID reports.
+
 ### The v1.0.0 new version library is now available, with the following major updates:
 
 1.Fixed an issue where frame rates decrease in certain games after connecting a force feedback controller. Due to issues with the mechanism by which some games send force feedback data, the Arduino did not promptly notify the computer upon receiving the force feedback data, resulting in lost frames in these games. To resolve this problem, the reception of force feedback data has been moved to be handled within an ISR (Interrupt Service Routine) on the Arduino, which means that some interfaces have undergone changes compared to v0.9.0. Example code will be provided to demonstrate the corresponding modifications. This fix has been tested and confirmed working in games such as 'Horizon 4' and 'Horizon 5'.
