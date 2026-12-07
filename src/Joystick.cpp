@@ -41,8 +41,6 @@
 #define JOYSTICK_INCLUDE_BRAKE       B00001000
 #define JOYSTICK_INCLUDE_STEERING    B00010000
 
-unsigned int timecnt = 0;
-
 Joystick_::Joystick_(
 	uint8_t hidReportId,
 	uint8_t joystickType,
@@ -487,6 +485,24 @@ void Joystick_::begin(bool initAutoSendState)
 	sendState();
 }
 
+void Joystick_::EnableAutoCenter(int16_t coefficient, int16_t saturation)
+{
+	TEffectState effect;
+	memset(&effect, 0, sizeof(TEffectState));
+	effect.effectType = USB_EFFECT_SPRING;
+	effect.gain = 255;
+	effect.enableAxis = X_AXIS_ENABLE;  // TODO: Both axes?
+	effect.conditionBlocksCount = 1;
+	effect.conditions[0].cpOffset = 0;
+	effect.conditions[0].positiveCoefficient = coefficient;
+	effect.conditions[0].negativeCoefficient = coefficient;
+	effect.conditions[0].positiveSaturation = saturation;
+	effect.conditions[0].negativeSaturation = saturation;
+	effect.conditions[0].deadBand = 0;
+	effect.duration = 0;
+	DynamicHID().pidReportHandler.EnableDefaultEffect(effect);
+}
+
 void Joystick_::getUSBPID()
 {
 	DynamicHID().RecvfromUsb();
@@ -494,6 +510,7 @@ void Joystick_::getUSBPID()
 
 void Joystick_::getForce(int32_t* forces) 
 {
+	DynamicHID().RecvfromUsb();
 	forceCalculator(forces);
 }
 
@@ -583,11 +600,11 @@ int32_t Joystick_::getEffectForce(volatile TEffectState& effect, Gains _gains, E
 void Joystick_::forceCalculator(int32_t* forces) {
 	forces[0] = 0;
     forces[1] = 0;
-	    for (int id = 0; id < MAX_EFFECTS; id++) {
+	    for (int id = 1; id <= MAX_EFFECTS; id++) {
 	    	volatile TEffectState& effect = DynamicHID().pidReportHandler.g_EffectStates[id];
 	    	if ((effect.state == MEFFECTSTATE_PLAYING) &&
-	    		((effect.elapsedTime <= effect.duration) ||
-	    		(effect.duration == USB_DURATION_INFINITE)) && !DynamicHID().pidReportHandler.devicePaused)
+	    		(effect.duration == 0 || effect.duration == USB_DURATION_INFINITE || effect.elapsedTime <= effect.duration) &&
+	    		!DynamicHID().pidReportHandler.devicePaused)
 	    	{
 				forces[0] += (int32_t)(getEffectForce(effect, m_gains[0], m_effect_params[0], 0));
 				forces[1] += (int32_t)(getEffectForce(effect, m_gains[1], m_effect_params[1], 1));
@@ -595,8 +612,8 @@ void Joystick_::forceCalculator(int32_t* forces) {
 	    }
 	forces[0] = (int32_t)((float)1.0 * forces[0] * m_gains[0].totalGain / 10000); // each effect gain * total effect gain = 10000
 	forces[1] = (int32_t)((float)1.0 * forces[1] * m_gains[1].totalGain / 10000); // each effect gain * total effect gain = 10000
-	forces[0] = map(forces[0], -10000, 10000, -250, 250);
-	forces[1] = map(forces[1], -10000, 10000, -250, 250);
+	forces[0] = map(forces[0], -10000, 10000, -255, 255);
+	forces[1] = map(forces[1], -10000, 10000, -255, 255);
 }
 
 int32_t Joystick_::ConstantForceCalculator(volatile TEffectState& effect) 
@@ -754,17 +771,17 @@ int32_t Joystick_::ConditionForceCalculator(volatile TEffectState& effect, float
 	return (int32_t)tempForce;
 }
 
-inline float Joystick_::NormalizeRange(int32_t x, int32_t maxValue) {
+float Joystick_::NormalizeRange(int32_t x, int32_t maxValue) {
 	return (float)x * 1.00 / maxValue;
 }
 
-inline int32_t  Joystick_::ApplyGain(int16_t value, uint8_t gain)
+int32_t  Joystick_::ApplyGain(int16_t value, uint8_t gain)
 {
 	int32_t value_32 = value;
 	return ((value_32 * gain) / 255);
 }
 
-inline int32_t Joystick_::ApplyEnvelope(volatile TEffectState& effect, int32_t value)
+int32_t Joystick_::ApplyEnvelope(volatile TEffectState& effect, int32_t value)
 {
 	int32_t magnitude = ApplyGain(effect.magnitude, effect.gain);
 	int32_t attackLevel = ApplyGain(effect.attackLevel, effect.gain);

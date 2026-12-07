@@ -149,9 +149,6 @@ private:
 	//force feedback effect params
 	EffectParams* m_effect_params;
 
-	//lock data
-	bool is_calculating_force = true;
-
 	///force calculate funtion
 	float NormalizeRange(int32_t x, int32_t maxValue);
 	int32_t ApplyEnvelope(volatile TEffectState& effect, int32_t value);
@@ -191,6 +188,8 @@ public:
 
 	void begin(bool initAutoSendState = true);
 	void end();
+
+	void EnableAutoCenter(int16_t coefficient, int16_t saturation);
 	
 	// Set Range Functions
 	inline void setXAxisRange(int16_t minimum, int16_t maximum)
