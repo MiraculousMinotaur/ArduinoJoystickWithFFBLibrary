@@ -41,6 +41,34 @@
 #define JOYSTICK_INCLUDE_BRAKE       B00001000
 #define JOYSTICK_INCLUDE_STEERING    B00010000
 
+namespace {
+// 14-bit full circle [0, 16384) -> Q14 sine in [-16384, +16384], table-free.
+static int16_t sin_q14(uint16_t angle)
+{
+	angle &= 0x3FFFU;
+	bool neg = (angle >= 8192U);
+	uint16_t half = angle & 0x1FFFU;
+	int32_t x = (half <= 4096U) ? (int32_t)half : (int32_t)(8192U - half);
+
+	int32_t x2 = (x * x) >> 12;
+	int32_t t = 2632L - ((296L * x2) >> 12);
+	int32_t s = 6432L - ((t * x2) >> 12);
+	int16_t val = (int16_t)((x * s) >> 10);
+	return neg ? -val : val;
+}
+
+static inline int16_t cos_q14(uint16_t angle)
+{
+	return sin_q14((uint16_t)(angle + 4096U));
+}
+
+// Multiply an effect force (typically -30000..30000) by Q14 ratio (-16384..16384).
+static inline int32_t scaleByQ14(int32_t value, int16_t q14)
+{
+	return (value * (int32_t)q14) >> 14;
+}
+}
+
 Joystick_::Joystick_(
 	uint8_t hidReportId,
 	uint8_t joystickType,
@@ -514,7 +542,7 @@ void Joystick_::getForce(int32_t* forces)
 	forceCalculator(forces);
 }
 
-int32_t Joystick_::getEffectForce(volatile TEffectState& effect, Gains _gains, EffectParams _effect_params, uint8_t axis){
+int32_t Joystick_::getEffectForce(volatile TEffectState& effect, const Gains& _gains, const EffectParams& _effect_params, uint8_t axis){
 	uint8_t direction;
     uint8_t condition;
 	bool useForceDirectionForConditionEffect = (effect.enableAxis == DIRECTION_ENABLE && effect.conditionBlocksCount == 1);
@@ -534,66 +562,78 @@ int32_t Joystick_::getEffectForce(volatile TEffectState& effect, Gains _gains, E
         condition = axis;
     }
 
-    float angle = (direction * 360.0 / 255.0) * DEG_TO_RAD;
-    float angle_ratio = axis == 0 ? sin(angle) : -1 * cos(angle);
-	int32_t force = 0;
+	int32_t rawForce = 0;
+	uint8_t gain = 0;
+	bool applyAngle = true;
 	switch (effect.effectType)
-    {
-	    case USB_EFFECT_CONSTANT://1
-	        force = ConstantForceCalculator(effect) * _gains.constantGain * angle_ratio;
-	        break;
-	    case USB_EFFECT_RAMP://2
-	    	force = RampForceCalculator(effect) * _gains.rampGain * angle_ratio;
-	    	break;
-	    case USB_EFFECT_SQUARE://3
-	    	force = SquareForceCalculator(effect) * _gains.squareGain * angle_ratio;
-	    	break;
-	    case USB_EFFECT_SINE://4
-	    	force = SinForceCalculator(effect) * _gains.sineGain * angle_ratio;
-	    	break;
-	    case USB_EFFECT_TRIANGLE://5
-	    	force = TriangleForceCalculator(effect) * _gains.triangleGain * angle_ratio;
-	    	break;
-	    case USB_EFFECT_SAWTOOTHDOWN://6
-	    	force = SawtoothDownForceCalculator(effect) * _gains.sawtoothdownGain * angle_ratio;
-	    	break;
-	    case USB_EFFECT_SAWTOOTHUP://7
-	    	force = SawtoothUpForceCalculator(effect) * _gains.sawtoothupGain * angle_ratio;
-	    	break;
-	    case USB_EFFECT_SPRING://8
-	    	force = ConditionForceCalculator(effect, NormalizeRange(_effect_params.springPosition, _effect_params.springMaxPosition), condition) * _gains.springGain;
-	    	if (useForceDirectionForConditionEffect) {
-				force *= angle_ratio;
+	{
+		case USB_EFFECT_CONSTANT://1
+			rawForce = ConstantForceCalculator(effect);
+			gain = _gains.constantGain;
+			break;
+		case USB_EFFECT_RAMP://2
+			rawForce = RampForceCalculator(effect);
+			gain = _gains.rampGain;
+			break;
+		case USB_EFFECT_SQUARE://3
+			rawForce = SquareForceCalculator(effect);
+			gain = _gains.squareGain;
+			break;
+		case USB_EFFECT_SINE://4
+			rawForce = SinForceCalculator(effect);
+			gain = _gains.sineGain;
+			break;
+		case USB_EFFECT_TRIANGLE://5
+			rawForce = TriangleForceCalculator(effect);
+			gain = _gains.triangleGain;
+			break;
+		case USB_EFFECT_SAWTOOTHDOWN://6
+			rawForce = SawtoothDownForceCalculator(effect);
+			gain = _gains.sawtoothdownGain;
+			break;
+		case USB_EFFECT_SAWTOOTHUP://7
+			rawForce = SawtoothUpForceCalculator(effect);
+			gain = _gains.sawtoothupGain;
+			break;
+		case USB_EFFECT_SPRING://8
+			rawForce = ConditionForceCalculator(effect, NormalizeRange(_effect_params.springPosition, _effect_params.springMaxPosition), condition);
+			gain = _gains.springGain;
+			applyAngle = useForceDirectionForConditionEffect;
+			break;
+		case USB_EFFECT_DAMPER://9
+			rawForce = ConditionForceCalculator(effect, NormalizeRange(_effect_params.damperVelocity, _effect_params.damperMaxVelocity), condition);
+			gain = _gains.damperGain;
+			applyAngle = useForceDirectionForConditionEffect;
+			break;
+		case USB_EFFECT_INERTIA://10
+			if (_effect_params.inertiaAcceleration < 0 && _effect_params.frictionPositionChange != 0) {
+				int32_t metric = NormalizeRange(_effect_params.inertiaAcceleration, _effect_params.inertiaMaxAcceleration);
+				if (metric < 0) metric = -metric;
+				rawForce = ConditionForceCalculator(effect, metric, condition);
+				if (_effect_params.frictionPositionChange > 0) {
+					rawForce = -rawForce;
+				}
+				gain = _gains.inertiaGain;
+				applyAngle = useForceDirectionForConditionEffect;
 			}
 			break;
-	    case USB_EFFECT_DAMPER://9
-	    	force = ConditionForceCalculator(effect, NormalizeRange(_effect_params.damperVelocity, _effect_params.damperMaxVelocity), condition) * _gains.damperGain;
-	    	if (useForceDirectionForConditionEffect) {
-				force *= angle_ratio;
-			}
+		case USB_EFFECT_FRICTION://11
+			rawForce = ConditionForceCalculator(effect, NormalizeRange(_effect_params.frictionPositionChange, _effect_params.frictionMaxPositionChange), condition);
+			gain = _gains.frictionGain;
+			applyAngle = useForceDirectionForConditionEffect;
 			break;
-	    case USB_EFFECT_INERTIA://10
-	    	if (_effect_params.inertiaAcceleration < 0 && _effect_params.frictionPositionChange < 0) {
-	    		force = ConditionForceCalculator(effect, abs(NormalizeRange(_effect_params.inertiaAcceleration, _effect_params.inertiaMaxAcceleration)), condition) * _gains.inertiaGain;
-	    	}
-	    	else if (_effect_params.inertiaAcceleration < 0 && _effect_params.frictionPositionChange > 0) {
-	    		force = -1 * ConditionForceCalculator(effect, abs(NormalizeRange(_effect_params.inertiaAcceleration, _effect_params.inertiaMaxAcceleration)), condition) * _gains.inertiaGain;
-	    	}
-			if (useForceDirectionForConditionEffect) {
-				force *= angle_ratio;
-			}
-	    	break;
-	    case USB_EFFECT_FRICTION://11
-	    		force = ConditionForceCalculator(effect, NormalizeRange(_effect_params.frictionPositionChange, _effect_params.frictionMaxPositionChange), condition) * _gains.frictionGain;
-	    		if (useForceDirectionForConditionEffect) {
-				    force *= angle_ratio;
-			    }
-				break;
-	    case USB_EFFECT_CUSTOM://12
-	    		break;
-	    }
-	    effect.elapsedTime = (uint64_t)millis() - effect.startTime;
-		return force;
+		case USB_EFFECT_CUSTOM://12
+			break;
+	}
+	int32_t force = rawForce;
+	if (applyAngle && rawForce != 0) {
+		uint16_t angle = (uint16_t)(((uint32_t)direction * 16384UL) / 255UL);
+		int16_t angle_ratio_q14 = (axis == 0) ? sin_q14(angle) : (int16_t)(-cos_q14(angle));
+		force = scaleByQ14(rawForce, angle_ratio_q14);
+	}
+	force *= gain;
+	effect.elapsedTime = (uint64_t)millis() - effect.startTime;
+	return force;
 }
 
 
@@ -610,10 +650,11 @@ void Joystick_::forceCalculator(int32_t* forces) {
 				forces[1] += (int32_t)(getEffectForce(effect, m_gains[1], m_effect_params[1], 1));
 	    	}
 	    }
-	forces[0] = (int32_t)((float)1.0 * forces[0] * m_gains[0].totalGain / 10000); // each effect gain * total effect gain = 10000
-	forces[1] = (int32_t)((float)1.0 * forces[1] * m_gains[1].totalGain / 10000); // each effect gain * total effect gain = 10000
-	forces[0] = map(forces[0], -10000, 10000, -255, 255);
-	forces[1] = map(forces[1], -10000, 10000, -255, 255);
+	for (uint8_t axis = 0; axis < 2; axis++) {
+		int32_t gain = m_gains[axis].totalGain;
+		forces[axis] = ((forces[axis] / 100L) * gain + ((forces[axis] % 100L) * gain) / 100L) / 100L; // each effect gain * total effect gain = 10000
+		forces[axis] = map(forces[axis], -10000, 10000, -255, 255);
+	}
 }
 
 int32_t Joystick_::ConstantForceCalculator(volatile TEffectState& effect) 
@@ -623,7 +664,11 @@ int32_t Joystick_::ConstantForceCalculator(volatile TEffectState& effect)
 
 int32_t Joystick_::RampForceCalculator(volatile TEffectState& effect) 
 {
-	int32_t tempforce = (int32_t)(effect.startMagnitude + effect.elapsedTime * 1.0 * (effect.endMagnitude - effect.startMagnitude) / effect.duration);
+	int32_t tempforce = effect.startMagnitude;
+	if (effect.duration != 0)
+	{
+		tempforce += ((int32_t)effect.elapsedTime * ((int32_t)effect.endMagnitude - (int32_t)effect.startMagnitude)) / (int32_t)effect.duration;
+	}
 	return ApplyEnvelope(effect, tempforce);
 }
 
@@ -653,11 +698,15 @@ int32_t Joystick_::SinForceCalculator(volatile TEffectState& effect)
 	uint16_t phase = effect.phase;
 	uint16_t timeTemp = effect.elapsedTime;
 	uint16_t period = effect.period;
-	float angle = 0.0;
-	if(period != 0)
-		angle = ((timeTemp * 1.0 / period) * 2 * PI + (phase / 36000.0));
-	float sine = sin(angle);
-	int32_t tempforce = (int32_t)(sine * magnitude);
+	uint16_t angle = 0;
+	if (period != 0)
+	{
+		uint16_t tMod = timeTemp % period;
+		uint32_t timePhase = ((uint32_t)tMod * 16384UL) / period;
+		uint32_t phaseOffset = ((uint32_t)phase * 16384UL) / 36000UL;
+		angle = (uint16_t)((timePhase + phaseOffset) & 0x3FFFU);
+	}
+	int32_t tempforce = scaleByQ14((int32_t)magnitude, sin_q14(angle));
 	tempforce += offset;
 	return ApplyEnvelope(effect, tempforce);
 }
@@ -726,35 +775,28 @@ int32_t Joystick_::SawtoothUpForceCalculator(volatile TEffectState& effect)
 	return ApplyEnvelope(effect, tempforce);
 }
 
-int32_t Joystick_::ConditionForceCalculator(volatile TEffectState& effect, float metric, uint8_t axis)
+int32_t Joystick_::ConditionForceCalculator(volatile TEffectState& effect, int32_t metric, uint8_t axis)
 {
-	float deadBand;
-	float cpOffset;
-	float positiveCoefficient;
-	float negativeCoefficient;
-	float positiveSaturation;
-	float negativeSaturation;
+	int32_t deadBand = (int32_t)effect.conditions[axis].deadBand;
+	int32_t cpOffset = (int32_t)effect.conditions[axis].cpOffset;
+	int32_t positiveCoefficient = (int32_t)effect.conditions[axis].positiveCoefficient;
+	int32_t negativeCoefficient = (int32_t)effect.conditions[axis].negativeCoefficient;
+	int32_t positiveSaturation = (int32_t)effect.conditions[axis].positiveSaturation;
+	int32_t negativeSaturation = (int32_t)effect.conditions[axis].negativeSaturation;
 
-    deadBand = effect.conditions[axis].deadBand;
-    cpOffset = effect.conditions[axis].cpOffset;
-    negativeCoefficient = effect.conditions[axis].negativeCoefficient;
-    negativeSaturation = effect.conditions[axis].negativeSaturation;
-    positiveSaturation = effect.conditions[axis].positiveSaturation;
-    positiveCoefficient = effect.conditions[axis].positiveCoefficient;
-
-	float  tempForce = 0;
+	int32_t tempForce = 0;
 	if (metric < (cpOffset - deadBand)) 
 	{
-		tempForce = (metric - (float)1.00*(cpOffset - deadBand)/10000) * negativeCoefficient;
+		tempForce = ((metric - (cpOffset - deadBand)) * negativeCoefficient) / 10000L;
 		tempForce = (tempForce < -negativeSaturation ? -negativeSaturation : tempForce);
 	}
 	else if (metric > (cpOffset + deadBand)) 
 	{
-		tempForce = (metric - (float)1.00 * (cpOffset + deadBand) / 10000) * positiveCoefficient;
+		tempForce = ((metric - (cpOffset + deadBand)) * positiveCoefficient) / 10000L;
 		tempForce = (tempForce > positiveSaturation ? positiveSaturation : tempForce);
 	}
 	else return 0;
-	tempForce = -tempForce * effect.gain / 255;
+	tempForce = (-tempForce * (int32_t)effect.gain) / 255L;
 	switch (effect.effectType) {
 	case  USB_EFFECT_DAMPER:
 		//tempForce = damperFilter.filterIn(tempForce);
@@ -768,11 +810,17 @@ int32_t Joystick_::ConditionForceCalculator(volatile TEffectState& effect, float
 	default:
 		break;
 	}
-	return (int32_t)tempForce;
+	return tempForce;
 }
 
-float Joystick_::NormalizeRange(int32_t x, int32_t maxValue) {
-	return (float)x * 1.00 / maxValue;
+int32_t Joystick_::NormalizeRange(int32_t x, int32_t maxValue) {
+	if (maxValue == 0) return 0;
+	while (x > 200000L || x < -200000L) {
+		x >>= 1;
+		maxValue >>= 1;
+		if (maxValue == 0) return (x >= 0) ? 10000L : -10000L;
+	}
+	return (x * 10000L) / maxValue;
 }
 
 int32_t  Joystick_::ApplyGain(int16_t value, uint8_t gain)
