@@ -59,7 +59,6 @@
 #define X_AXIS_ENABLE                      0x01
 #define Y_AXIS_ENABLE                      0x02
 #define FORCE_FEEDBACK_MAXGAIN              100
-#define DEG_TO_RAD              ((float)((float)3.14159265359 / 180.0))
 
 struct Gains{
     uint8_t totalGain         = FORCE_FEEDBACK_MAXGAIN;
@@ -150,7 +149,7 @@ private:
 	EffectParams* m_effect_params;
 
 	///force calculate funtion
-	float NormalizeRange(int32_t x, int32_t maxValue);
+	int32_t NormalizeRange(int32_t x, int32_t maxValue);
 	int32_t ApplyEnvelope(volatile TEffectState& effect, int32_t value);
 	int32_t ApplyGain(int16_t value, uint8_t gain);
 	int32_t ConstantForceCalculator(volatile TEffectState& effect);
@@ -160,9 +159,9 @@ private:
 	int32_t TriangleForceCalculator(volatile TEffectState& effect);
 	int32_t SawtoothDownForceCalculator(volatile TEffectState& effect);
 	int32_t SawtoothUpForceCalculator(volatile TEffectState& effect);
-	int32_t ConditionForceCalculator(volatile TEffectState& effect, float metric, uint8_t axis);
+	int32_t ConditionForceCalculator(volatile TEffectState& effect, int32_t metric, uint8_t axis);
 	void forceCalculator(int32_t* forces);
-	int32_t getEffectForce(volatile TEffectState& effect, Gains _gains, EffectParams _effect_params, uint8_t axis);
+	int32_t getEffectForce(volatile TEffectState& effect, const Gains& _gains, const EffectParams& _effect_params, uint8_t axis);
 protected:
 	int buildAndSet16BitValue(bool includeValue, int16_t value, int16_t valueMinimum, int16_t valueMaximum, int16_t actualMinimum, int16_t actualMaximum, uint8_t dataLocation[]);
 	int buildAndSetAxisValue(bool includeAxis, int16_t axisValue, int16_t axisMinimum, int16_t axisMaximum, uint8_t dataLocation[]);
