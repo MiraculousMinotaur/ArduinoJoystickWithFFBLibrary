@@ -2,6 +2,12 @@
 
 ## Statement
 
+### v1.2.0 (Integer / Fixed-Point FFB):
+
+1. Removed all floating-point calculations and `<math.h>` trigonometry (`sin`, `cos`) from FFB effect processing, replacing them with table-free Q14 fixed-point math to reduce Flash and stack usage on ATmega32U4.
+2. Added overflow-safe `int32_t` scaling in `forceCalculator()`, `RampForceCalculator()`, `SinForceCalculator()`, `ConditionForceCalculator()`, and `NormalizeRange()` (with zero-guards for `duration == 0`, `period == 0`, and `maxValue == 0`).
+3. Passed `Gains` and `EffectParams` by `const` reference in `getEffectForce()`.
+
 ### v1.1.0 (Linux Force Feedback Support):
 
 1. Added `StartDelay` (usage `0xA7`) to the HID PID descriptor and `USB_FFBReport_SetEffect_Output_Data_t` for Linux `hid-pidff` driver compatibility, and fixed `DownloadForceSample` Report Count (`2`).
