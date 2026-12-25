@@ -90,8 +90,10 @@ Joystick_::Joystick_(
     _hidReportId = hidReportId;
 
     // Save Joystick Settings
-    _buttonCount = buttonCount;
+    _buttonCount = (buttonCount <= (sizeof(_buttonValues) * 8)) ? buttonCount : (sizeof(_buttonValues) * 8);
+#if JOYSTICK_ENABLE_HAT_SWITCHES
 	_hatSwitchCount = hatSwitchCount;
+#endif
 	_includeAxisFlags = 0;
 	_includeAxisFlags |= (includeXAxis ? JOYSTICK_INCLUDE_X_AXIS : 0);
 	_includeAxisFlags |= (includeYAxis ? JOYSTICK_INCLUDE_Y_AXIS : 0);
@@ -99,12 +101,14 @@ Joystick_::Joystick_(
 	_includeAxisFlags |= (includeRxAxis ? JOYSTICK_INCLUDE_RX_AXIS : 0);
 	_includeAxisFlags |= (includeRyAxis ? JOYSTICK_INCLUDE_RY_AXIS : 0);
 	_includeAxisFlags |= (includeRzAxis ? JOYSTICK_INCLUDE_RZ_AXIS : 0);
+#if JOYSTICK_ENABLE_SIMULATION_AXES
 	_includeSimulatorFlags = 0;
 	_includeSimulatorFlags |= (includeRudder ? JOYSTICK_INCLUDE_RUDDER : 0);
 	_includeSimulatorFlags |= (includeThrottle ? JOYSTICK_INCLUDE_THROTTLE : 0);
 	_includeSimulatorFlags |= (includeAccelerator ? JOYSTICK_INCLUDE_ACCELERATOR : 0);
 	_includeSimulatorFlags |= (includeBrake ? JOYSTICK_INCLUDE_BRAKE : 0);
 	_includeSimulatorFlags |= (includeSteering ? JOYSTICK_INCLUDE_STEERING : 0);
+#endif
 	
     // Build Joystick HID Report Description
 	
@@ -124,14 +128,26 @@ Joystick_::Joystick_(
 		+  (includeRyAxis == true)
 		+  (includeRzAxis == true);
 		
+#if JOYSTICK_ENABLE_SIMULATION_AXES
 	uint8_t simulationCount = (includeRudder == true)
 		+ (includeThrottle == true)
 		+ (includeAccelerator == true)
 		+ (includeBrake == true)
-		+ (includeSteering == true); 
+		+ (includeSteering == true);
+#else
+	(void)includeRudder;
+	(void)includeThrottle;
+	(void)includeAccelerator;
+	(void)includeBrake;
+	(void)includeSteering;
+	const uint8_t simulationCount = 0;
+#endif
+#if !JOYSTICK_ENABLE_HAT_SWITCHES
+	(void)hatSwitchCount;
+#endif
 		
-	static uint8_t tempHidReportDescriptor[150];
-	int hidReportDescriptorSize = 0;
+	uint8_t tempHidReportDescriptor[150];
+	uint8_t hidReportDescriptorSize = 0;
 
     // USAGE_PAGE (Generic Desktop)
     tempHidReportDescriptor[hidReportDescriptorSize++] = 0x05;
@@ -214,7 +230,11 @@ Joystick_::Joystick_(
 		} // Padding Bits Needed
 	} // Buttons
 
+#if JOYSTICK_ENABLE_HAT_SWITCHES
 	if ((axisCount > 0) || (_hatSwitchCount > 0)) {
+#else
+	if (axisCount > 0) {
+#endif
 	
 		// USAGE_PAGE (Generic Desktop)
 		tempHidReportDescriptor[hidReportDescriptorSize++] = 0x05;
@@ -222,6 +242,7 @@ Joystick_::Joystick_(
 		
 	}
 
+#if JOYSTICK_ENABLE_HAT_SWITCHES
 	if (_hatSwitchCount > 0) {
 
 		// USAGE (Hat Switch)
@@ -319,6 +340,7 @@ Joystick_::Joystick_(
 		} // One or Two Hat Switches?
 
 	} // Hat Switches
+#endif
 
 	if (axisCount > 0) {
 	
@@ -393,6 +415,7 @@ Joystick_::Joystick_(
 		
 	} // X, Y, Z, Rx, Ry, and Rz Axis	
 	
+#if JOYSTICK_ENABLE_SIMULATION_AXES
 	if (simulationCount > 0) {
 	
 		// USAGE_PAGE (Simulation Controls)
@@ -458,6 +481,7 @@ Joystick_::Joystick_(
 		// END_COLLECTION (Physical) 
 		tempHidReportDescriptor[hidReportDescriptorSize++] = 0xc0;
 	} // Simulation Controls
+#endif
 
     // END_COLLECTION
     tempHidReportDescriptor[hidReportDescriptorSize++] = 0xc0;
@@ -471,17 +495,18 @@ Joystick_::Joystick_(
 	DynamicHID().AppendDescriptor(node);
 	
     // Setup Joystick State
-	if (buttonCount > 0) {
+	if (_buttonCount > 0) {
 		_buttonValuesArraySize = _buttonCount / 8;
 		if ((_buttonCount % 8) > 0) {
 			_buttonValuesArraySize++;
 		}
-		_buttonValues = new uint8_t[_buttonValuesArraySize];
 	}
 	
 	// Calculate HID Report Size
 	_hidReportSize = _buttonValuesArraySize;
+#if JOYSTICK_ENABLE_HAT_SWITCHES
 	_hidReportSize += (_hatSwitchCount > 0);
+#endif
 	_hidReportSize += (axisCount * 2);
 	_hidReportSize += (simulationCount * 2);
 	
@@ -492,19 +517,23 @@ Joystick_::Joystick_(
 	_xAxisRotation = 0;
 	_yAxisRotation = 0;
 	_zAxisRotation = 0;
+#if JOYSTICK_ENABLE_SIMULATION_AXES
 	_throttle = 0;
 	_rudder = 0;
 	_accelerator = 0;
 	_brake = 0;
 	_steering = 0;
-	for (int index = 0; index < JOYSTICK_HATSWITCH_COUNT_MAXIMUM; index++)
+#endif
+#if JOYSTICK_ENABLE_HAT_SWITCHES
+	for (uint8_t index = 0; index < JOYSTICK_HATSWITCH_COUNT_MAXIMUM; index++)
 	{
 		_hatSwitchValues[index] = JOYSTICK_HATSWITCH_RELEASE;
 	}
-    for (int index = 0; index < _buttonValuesArraySize; index++)
-    {
-        _buttonValues[index] = 0;
-    }
+#endif
+	for (uint8_t index = 0; index < sizeof(_buttonValues); index++)
+	{
+		_buttonValues[index] = 0;
+	}
 }
 
 void Joystick_::begin(bool initAutoSendState)
@@ -513,6 +542,7 @@ void Joystick_::begin(bool initAutoSendState)
 	sendState();
 }
 
+#if FFB_ENABLE_DEFAULT_EFFECT
 void Joystick_::EnableAutoCenter(int16_t coefficient, int16_t saturation)
 {
 	TEffectState effect;
@@ -530,6 +560,7 @@ void Joystick_::EnableAutoCenter(int16_t coefficient, int16_t saturation)
 	effect.duration = 0;
 	DynamicHID().pidReportHandler.EnableDefaultEffect(effect);
 }
+#endif
 
 void Joystick_::getUSBPID()
 {
@@ -550,16 +581,24 @@ int32_t Joystick_::getEffectForce(volatile TEffectState& effect, const Gains& _g
     if (effect.enableAxis == DIRECTION_ENABLE)
     {
         direction = effect.directionX;
+#if MAX_FFB_AXIS_COUNT > 1
 		if (effect.conditionBlocksCount > 1) {
             condition = axis;
         } else {
 	        condition = 0; // only one Condition Parameter Block is defined
 		}
+#else
+		condition = 0;
+#endif
     }
     else
     {
         direction = axis == 0 ? effect.directionX : effect.directionY;
+#if MAX_FFB_AXIS_COUNT > 1
         condition = axis;
+#else
+        condition = 0;
+#endif
     }
 
 	int32_t rawForce = 0;
@@ -632,25 +671,28 @@ int32_t Joystick_::getEffectForce(volatile TEffectState& effect, const Gains& _g
 		force = scaleByQ14(rawForce, angle_ratio_q14);
 	}
 	force *= gain;
-	effect.elapsedTime = (uint64_t)millis() - effect.startTime;
+	effect.elapsedTime = (uint16_t)(millis() - effect.startTime);
 	return force;
 }
 
 
 void Joystick_::forceCalculator(int32_t* forces) {
-	forces[0] = 0;
-    forces[1] = 0;
-	    for (int id = 1; id <= MAX_EFFECTS; id++) {
-	    	volatile TEffectState& effect = DynamicHID().pidReportHandler.g_EffectStates[id];
-	    	if ((effect.state == MEFFECTSTATE_PLAYING) &&
-	    		(effect.duration == 0 || effect.duration == USB_DURATION_INFINITE || effect.elapsedTime <= effect.duration) &&
-	    		!DynamicHID().pidReportHandler.devicePaused)
-	    	{
-				forces[0] += (int32_t)(getEffectForce(effect, m_gains[0], m_effect_params[0], 0));
-				forces[1] += (int32_t)(getEffectForce(effect, m_gains[1], m_effect_params[1], 1));
-	    	}
-	    }
-	for (uint8_t axis = 0; axis < 2; axis++) {
+	for (uint8_t axis = 0; axis < MAX_FFB_AXIS_COUNT; axis++) {
+		forces[axis] = 0;
+	}
+	if (!DynamicHID().pidReportHandler.devicePaused) {
+		for (uint8_t id = 1; id <= MAX_EFFECTS; id++) {
+			volatile TEffectState& effect = DynamicHID().pidReportHandler.effectAt(id);
+			if ((effect.state == MEFFECTSTATE_PLAYING) &&
+				(effect.duration == 0 || effect.duration == USB_DURATION_INFINITE || effect.elapsedTime <= effect.duration))
+			{
+				for (uint8_t axis = 0; axis < MAX_FFB_AXIS_COUNT; axis++) {
+					forces[axis] += getEffectForce(effect, m_gains[axis], m_effect_params[axis], axis);
+				}
+			}
+		}
+	}
+	for (uint8_t axis = 0; axis < MAX_FFB_AXIS_COUNT; axis++) {
 		int32_t gain = m_gains[axis].totalGain;
 		forces[axis] = ((forces[axis] / 100L) * gain + ((forces[axis] % 100L) * gain) / 100L) / 100L; // each effect gain * total effect gain = 10000
 		forces[axis] = map(forces[axis], -10000, 10000, -255, 255);
@@ -831,27 +873,30 @@ int32_t  Joystick_::ApplyGain(int16_t value, uint8_t gain)
 
 int32_t Joystick_::ApplyEnvelope(volatile TEffectState& effect, int32_t value)
 {
-	int32_t magnitude = ApplyGain(effect.magnitude, effect.gain);
-	int32_t attackLevel = ApplyGain(effect.attackLevel, effect.gain);
-	int32_t fadeLevel = ApplyGain(effect.fadeLevel, effect.gain);
+	int16_t magnitude = (int16_t)ApplyGain(effect.magnitude, effect.gain);
+	int16_t attackLevel = (int16_t)ApplyGain(effect.attackLevel, effect.gain);
+	int16_t fadeLevel = (int16_t)ApplyGain(effect.fadeLevel, effect.gain);
 	int32_t newValue = magnitude;
-	int32_t attackTime = effect.attackTime;
-	int32_t fadeTime = effect.fadeTime;
-	int32_t elapsedTime = effect.elapsedTime;
-	int32_t duration = effect.duration;
+	uint16_t attackTime = effect.attackTime;
+	uint16_t fadeTime = effect.fadeTime;
+	uint16_t elapsedTime = effect.elapsedTime;
+	uint16_t duration = effect.duration;
 
-	if (elapsedTime < attackTime)
+	if (attackTime > 0 && elapsedTime < attackTime)
 	{
-		newValue = (magnitude - attackLevel) * elapsedTime / attackTime;
+		newValue = ((int32_t)(magnitude - attackLevel) * (int32_t)elapsedTime) / attackTime;
 		newValue += attackLevel;
 	}
-	if (elapsedTime > (duration - fadeTime))
+	if (fadeTime > 0 && duration >= fadeTime && elapsedTime > (duration - fadeTime))
 	{
-		newValue = (magnitude - fadeLevel) * (duration - elapsedTime);
+		newValue = ((int32_t)(magnitude - fadeLevel) * (int32_t)(duration - elapsedTime));
 		newValue /= fadeTime;
 		newValue += fadeLevel;
 	}
-	newValue = newValue * value / magnitude;
+	if (magnitude != 0)
+	{
+		newValue = (newValue * value) / magnitude;
+	}
 	return newValue;
 }
 
@@ -923,6 +968,7 @@ void Joystick_::setRzAxis(int16_t value)
 	if (_autoSendState) sendState();
 }
 
+#if JOYSTICK_ENABLE_SIMULATION_AXES
 void Joystick_::setRudder(int16_t value)
 {
 	_rudder = value;
@@ -948,7 +994,9 @@ void Joystick_::setSteering(int16_t value)
 	_steering = value;
 	if (_autoSendState) sendState();
 }
+#endif
 
+#if JOYSTICK_ENABLE_HAT_SWITCHES
 void Joystick_::setHatSwitch(int8_t hatSwitchIndex, int16_t value)
 {
 	if (hatSwitchIndex >= _hatSwitchCount) return;
@@ -956,6 +1004,7 @@ void Joystick_::setHatSwitch(int8_t hatSwitchIndex, int16_t value)
 	_hatSwitchValues[hatSwitchIndex] = value;
 	if (_autoSendState) sendState();
 }
+#endif
 
 int Joystick_::buildAndSet16BitValue(bool includeValue, int16_t value, int16_t valueMinimum, int16_t valueMaximum, int16_t actualMinimum, int16_t actualMaximum, uint8_t dataLocation[]) 
 {
@@ -995,28 +1044,32 @@ int Joystick_::buildAndSetAxisValue(bool includeAxis, int16_t axisValue, int16_t
 	return buildAndSet16BitValue(includeAxis, axisValue, axisMinimum, axisMaximum, JOYSTICK_AXIS_MINIMUM, JOYSTICK_AXIS_MAXIMUM, dataLocation);
 }
 
+#if JOYSTICK_ENABLE_SIMULATION_AXES
 int Joystick_::buildAndSetSimulationValue(bool includeValue, int16_t value, int16_t valueMinimum, int16_t valueMaximum, uint8_t dataLocation[]) 
 {
 	return buildAndSet16BitValue(includeValue, value, valueMinimum, valueMaximum, JOYSTICK_SIMULATOR_MINIMUM, JOYSTICK_SIMULATOR_MAXIMUM, dataLocation);
 }
+#endif
 
 void Joystick_::sendState()
 {
-	uint8_t data[_hidReportSize];
-	int index = 0;
+	uint8_t data[_hidReportSize + 1];
+	data[0] = _hidReportId;
+	uint8_t index = 1;
 	
 	// Load Button State
-	for (; index < _buttonValuesArraySize; index++)
+	for (uint8_t i = 0; i < _buttonValuesArraySize; i++)
 	{
-		data[index] = _buttonValues[index];		
+		data[index++] = _buttonValues[i];
 	}
 
+#if JOYSTICK_ENABLE_HAT_SWITCHES
 	// Set Hat Switch Values
 	if (_hatSwitchCount > 0) {
 		
 		// Calculate hat-switch values
 		uint8_t convertedHatSwitch[JOYSTICK_HATSWITCH_COUNT_MAXIMUM];
-		for (int hatSwitchIndex = 0; hatSwitchIndex < JOYSTICK_HATSWITCH_COUNT_MAXIMUM; hatSwitchIndex++)
+		for (uint8_t hatSwitchIndex = 0; hatSwitchIndex < JOYSTICK_HATSWITCH_COUNT_MAXIMUM; hatSwitchIndex++)
 		{
 			if (_hatSwitchValues[hatSwitchIndex] < 0)
 			{
@@ -1032,6 +1085,7 @@ void Joystick_::sendState()
 		data[index++] = (convertedHatSwitch[1] << 4) | (B00001111 & convertedHatSwitch[0]);
 	
 	} // Hat Switches
+#endif
 
 	// Set Axis Values
 	index += buildAndSetAxisValue(_includeAxisFlags & JOYSTICK_INCLUDE_X_AXIS, _xAxis, _xAxisMinimum, _xAxisMaximum, &(data[index]));
@@ -1041,14 +1095,16 @@ void Joystick_::sendState()
 	index += buildAndSetAxisValue(_includeAxisFlags & JOYSTICK_INCLUDE_RY_AXIS, _yAxisRotation, _ryAxisMinimum, _ryAxisMaximum, &(data[index]));
 	index += buildAndSetAxisValue(_includeAxisFlags & JOYSTICK_INCLUDE_RZ_AXIS, _zAxisRotation, _rzAxisMinimum, _rzAxisMaximum, &(data[index]));
 	
+#if JOYSTICK_ENABLE_SIMULATION_AXES
 	// Set Simulation Values
 	index += buildAndSetSimulationValue(_includeSimulatorFlags & JOYSTICK_INCLUDE_RUDDER, _rudder, _rudderMinimum, _rudderMaximum, &(data[index]));
 	index += buildAndSetSimulationValue(_includeSimulatorFlags & JOYSTICK_INCLUDE_THROTTLE, _throttle, _throttleMinimum, _throttleMaximum, &(data[index]));
 	index += buildAndSetSimulationValue(_includeSimulatorFlags & JOYSTICK_INCLUDE_ACCELERATOR, _accelerator, _acceleratorMinimum, _acceleratorMaximum, &(data[index]));
 	index += buildAndSetSimulationValue(_includeSimulatorFlags & JOYSTICK_INCLUDE_BRAKE, _brake, _brakeMinimum, _brakeMaximum, &(data[index]));
 	index += buildAndSetSimulationValue(_includeSimulatorFlags & JOYSTICK_INCLUDE_STEERING, _steering, _steeringMinimum, _steeringMaximum, &(data[index]));
+#endif
 
-	DynamicHID().SendReport(_hidReportId, data, _hidReportSize);
+	DynamicHID().SendReportRaw(data, _hidReportSize + 1);
 }
 
 #endif

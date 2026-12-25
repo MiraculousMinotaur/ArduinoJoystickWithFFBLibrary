@@ -20,6 +20,7 @@ PIDReportHandler::~PIDReportHandler()
 	FreeAllEffects();
 }
 
+#if FFB_ENABLE_DEFAULT_EFFECT
 void PIDReportHandler::EnableDefaultEffect(const TEffectState &effect)
 {
 	memcpy(&g_EffectStates[0], &effect, sizeof(TEffectState));
@@ -39,61 +40,65 @@ void PIDReportHandler::EnableDefaultEffect(const TEffectState &effect)
 	DEBUG_PRINT("Enabled default effect: ");
 	DEBUG_PRINTLN(g_EffectStates[id].duration);
 }
+#endif
 
 #if FFB_DEBUG
 void PIDReportHandler::PrintEffect(uint8_t id)
 {
+	if (id == 0 || id > MAX_EFFECTS)
+		return;
+	volatile TEffectState& effect = effectAt(id);
 	DEBUG_PRINT("Effect ");
 	DEBUG_PRINT(id);
 	DEBUG_PRINTLN(":");
 	DEBUG_PRINT("  state ");
-	DEBUG_PRINTLN(g_EffectStates[id].state);
+	DEBUG_PRINTLN(effect.state);
 	DEBUG_PRINT("  effectType ");
-	DEBUG_PRINTLN(g_EffectStates[id].effectType);
+	DEBUG_PRINTLN(effect.effectType);
 	DEBUG_PRINT("  offset ");
-	DEBUG_PRINTLN(g_EffectStates[id].offset);
+	DEBUG_PRINTLN(effect.offset);
 	DEBUG_PRINT("  gain ");
-	DEBUG_PRINTLN(g_EffectStates[id].gain);
+	DEBUG_PRINTLN(effect.gain);
 	DEBUG_PRINT("  attackLevel ");
-	DEBUG_PRINTLN(g_EffectStates[id].attackLevel);
+	DEBUG_PRINTLN(effect.attackLevel);
 	DEBUG_PRINT("  fadeLevel ");
-	DEBUG_PRINTLN(g_EffectStates[id].fadeLevel);
+	DEBUG_PRINTLN(effect.fadeLevel);
 	DEBUG_PRINT("  magnitude ");
-	DEBUG_PRINTLN(g_EffectStates[id].magnitude);
+	DEBUG_PRINTLN(effect.magnitude);
 	DEBUG_PRINT("  enableAxis ");
-	DEBUG_PRINTLN(g_EffectStates[id].enableAxis);
+	DEBUG_PRINTLN(effect.enableAxis);
 	DEBUG_PRINT("  directionX ");
-	DEBUG_PRINTLN(g_EffectStates[id].directionX);
+	DEBUG_PRINTLN(effect.directionX);
 	DEBUG_PRINT("  directionY ");
-	DEBUG_PRINTLN(g_EffectStates[id].directionY);
+	DEBUG_PRINTLN(effect.directionY);
 	DEBUG_PRINT("  phase ");
-	DEBUG_PRINTLN(g_EffectStates[id].phase);
+	DEBUG_PRINTLN(effect.phase);
 	DEBUG_PRINT("  startMagnitude ");
-	DEBUG_PRINTLN(g_EffectStates[id].startMagnitude);
+	DEBUG_PRINTLN(effect.startMagnitude);
 	DEBUG_PRINT("  endMagnitude ");
-	DEBUG_PRINTLN(g_EffectStates[id].endMagnitude);
+	DEBUG_PRINTLN(effect.endMagnitude);
 	DEBUG_PRINT("  period ");
-	DEBUG_PRINTLN(g_EffectStates[id].period);
+	DEBUG_PRINTLN(effect.period);
 	DEBUG_PRINT("  duration ");
-	DEBUG_PRINTLN(g_EffectStates[id].duration);
+	DEBUG_PRINTLN(effect.duration);
 	DEBUG_PRINT("  fadeTime ");
-	DEBUG_PRINTLN(g_EffectStates[id].fadeTime);
+	DEBUG_PRINTLN(effect.fadeTime);
 	DEBUG_PRINT("  attackTime ");
-	DEBUG_PRINTLN(g_EffectStates[id].attackTime);
+	DEBUG_PRINTLN(effect.attackTime);
 	DEBUG_PRINT("  elapsedTime ");
-	DEBUG_PRINTLN(g_EffectStates[id].elapsedTime);
+	DEBUG_PRINTLN(effect.elapsedTime);
 	DEBUG_PRINT("  cpOffset ");
-	DEBUG_PRINTLN(g_EffectStates[id].conditions[0].cpOffset);
+	DEBUG_PRINTLN(effect.conditions[0].cpOffset);
 	DEBUG_PRINT("  positiveCoefficient ");
-	DEBUG_PRINTLN(g_EffectStates[id].conditions[0].positiveCoefficient);
+	DEBUG_PRINTLN(effect.conditions[0].positiveCoefficient);
 	DEBUG_PRINT("  negativeCoefficient ");
-	DEBUG_PRINTLN(g_EffectStates[id].conditions[0].negativeCoefficient);
+	DEBUG_PRINTLN(effect.conditions[0].negativeCoefficient);
 	DEBUG_PRINT("  positiveSaturation ");
-	DEBUG_PRINTLN(g_EffectStates[id].conditions[0].positiveSaturation);
+	DEBUG_PRINTLN(effect.conditions[0].positiveSaturation);
 	DEBUG_PRINT("  negativeSaturation ");
-	DEBUG_PRINTLN(g_EffectStates[id].conditions[0].negativeSaturation);
+	DEBUG_PRINTLN(effect.conditions[0].negativeSaturation);
 	DEBUG_PRINT("  deadBand ");
-	DEBUG_PRINTLN(g_EffectStates[id].conditions[0].deadBand);
+	DEBUG_PRINTLN(effect.conditions[0].deadBand);
 }
 #endif
 
@@ -104,45 +109,46 @@ uint8_t PIDReportHandler::GetNextFreeEffect(void)
 
 	uint8_t id = nextEID++;
 
-	while (g_EffectStates[nextEID].state != 0)
+	while (effectAt(nextEID).state != 0)
 	{
 		if (nextEID >= MAX_EFFECTS)
 			break;  // the last spot was taken
 		nextEID++;
 	}
 
-	g_EffectStates[id].state = MEFFECTSTATE_ALLOCATED;
+	effectAt(id).state = MEFFECTSTATE_ALLOCATED;
 
 	return id;
 }
 
 void PIDReportHandler::StopAllEffects(void)
 {
-	for (uint8_t id = 0; id <= MAX_EFFECTS; id++)
+	for (uint8_t id = 1; id <= MAX_EFFECTS; id++)
 		StopEffect(id);
 }
 
 void PIDReportHandler::StartEffect(uint8_t id)
 {
-	if (id > MAX_EFFECTS)
+	if (id == 0 || id > MAX_EFFECTS)
 		return;
-	g_EffectStates[id].state = MEFFECTSTATE_PLAYING;
-	g_EffectStates[id].elapsedTime = 0;
-	g_EffectStates[id].startTime = (uint64_t)millis();
+	volatile TEffectState& effect = effectAt(id);
+	effect.state = MEFFECTSTATE_PLAYING;
+	effect.elapsedTime = 0;
+	effect.startTime = millis();
 }
 
 void PIDReportHandler::StopEffect(uint8_t id)
 {
-	if (id > MAX_EFFECTS)
+	if (id == 0 || id > MAX_EFFECTS)
 		return;
-	g_EffectStates[id].state = MEFFECTSTATE_ALLOCATED;
+	effectAt(id).state = MEFFECTSTATE_ALLOCATED;
 }
 
 void PIDReportHandler::FreeEffect(uint8_t id)
 {
-	if (id > MAX_EFFECTS)
+	if (id == 0 || id > MAX_EFFECTS)
 		return;
-	g_EffectStates[id].state = 0;
+	effectAt(id).state = 0;
 	if (id < nextEID)
 		nextEID = id;
 	pidBlockLoad.ramPoolAvailable += SIZE_EFFECT;
@@ -151,6 +157,7 @@ void PIDReportHandler::FreeEffect(uint8_t id)
 void PIDReportHandler::FreeAllEffects(void)
 {
 	nextEID = 1;
+#if FFB_ENABLE_DEFAULT_EFFECT
 	for (uint8_t i = 1; i < MAX_EFFECTS + 1; ++i)
 	{
 		memset(&g_EffectStates[i], 0, sizeof(TEffectState));
@@ -162,6 +169,9 @@ void PIDReportHandler::FreeAllEffects(void)
 		nextEID += 1;
 		StartEffect(1);
 	}
+#else
+	memset((void*)&g_EffectStates, 0, sizeof(g_EffectStates));
+#endif
 	pidBlockLoad.ramPoolAvailable = MEMORY_SIZE;
 	DEBUG_PRINTLN("Freed All Effects");
 }
@@ -170,8 +180,11 @@ void PIDReportHandler::EffectOperation(USB_FFBReport_EffectOperation_Output_Data
 {
 	if (data->operation == 1)
 	{ // Start
-		if (data->loopCount > 0) g_EffectStates[data->effectBlockIndex].duration *= data->loopCount;
-		if (data->loopCount == 0xFF) g_EffectStates[data->effectBlockIndex].duration = USB_DURATION_INFINITE;
+		if (data->effectBlockIndex == 0 || data->effectBlockIndex > MAX_EFFECTS)
+			return;
+		volatile TEffectState& effect = effectAt(data->effectBlockIndex);
+		if (data->loopCount > 0) effect.duration *= data->loopCount;
+		if (data->loopCount == 0xFF) effect.duration = USB_DURATION_INFINITE;
 		StartEffect(data->effectBlockIndex);
 	}
 	else if (data->operation == 2)
@@ -258,7 +271,9 @@ void PIDReportHandler::SetDownloadForceSample(USB_FFBReport_SetDownloadForceSamp
 
 void PIDReportHandler::SetEffect(USB_FFBReport_SetEffect_Output_Data_t* data)
 {
-	volatile TEffectState* effect = &g_EffectStates[data->effectBlockIndex];
+	if (data->effectBlockIndex == 0 || data->effectBlockIndex > MAX_EFFECTS)
+		return;
+	volatile TEffectState* effect = &effectAt(data->effectBlockIndex);
 
 	effect->duration = data->duration;
 	effect->directionX = data->directionX;
@@ -287,7 +302,9 @@ void PIDReportHandler::SetEnvelope(USB_FFBReport_SetEnvelope_Output_Data_t* data
 
 void PIDReportHandler::SetCondition(USB_FFBReport_SetCondition_Output_Data_t* data, volatile TEffectState* effect)
 {
-	uint8_t axis = data->parameterBlockOffset; 
+	uint8_t axis = data->parameterBlockOffset;
+	if (axis >= MAX_FFB_AXIS_COUNT)
+		return;
     effect->conditions[axis].cpOffset = data->cpOffset;
     effect->conditions[axis].positiveCoefficient = data->positiveCoefficient;
     effect->conditions[axis].negativeCoefficient = data->negativeCoefficient;
@@ -339,7 +356,7 @@ void PIDReportHandler::CreateNewEffect(USB_FFBReport_CreateNewEffect_Feature_Dat
 	{
 		pidBlockLoad.loadStatus = 1;    // 1=Success,2=Full,3=Error
 
-		volatile TEffectState* effect = &g_EffectStates[pidBlockLoad.effectBlockIndex];
+		volatile TEffectState* effect = &effectAt(pidBlockLoad.effectBlockIndex);
 
 		memset((void*)effect, 0, sizeof(TEffectState));
 		effect->state = MEFFECTSTATE_ALLOCATED;
@@ -364,27 +381,32 @@ void PIDReportHandler::UppackUsbData(uint8_t* data, uint16_t len)
 		SetEffect((USB_FFBReport_SetEffect_Output_Data_t*)data);
 		break;
 	case 2:
+		if (effectId == 0 || effectId > MAX_EFFECTS) break;
 		DEBUG_PRINTLN("SetEnvelop");
-		SetEnvelope((USB_FFBReport_SetEnvelope_Output_Data_t*)data, &g_EffectStates[effectId]);
+		SetEnvelope((USB_FFBReport_SetEnvelope_Output_Data_t*)data, &effectAt(effectId));
 		break;
 	case 3:
+		if (effectId == 0 || effectId > MAX_EFFECTS) break;
 		DEBUG_PRINTLN("SetCondition");
-		SetCondition((USB_FFBReport_SetCondition_Output_Data_t*)data, &g_EffectStates[effectId]);
+		SetCondition((USB_FFBReport_SetCondition_Output_Data_t*)data, &effectAt(effectId));
 		break;
 	case 4:
+		if (effectId == 0 || effectId > MAX_EFFECTS) break;
 		DEBUG_PRINTLN("SetPeriodic");
-		SetPeriodic((USB_FFBReport_SetPeriodic_Output_Data_t*)data, &g_EffectStates[effectId]);
+		SetPeriodic((USB_FFBReport_SetPeriodic_Output_Data_t*)data, &effectAt(effectId));
 		break;
 	case 5:
+		if (effectId == 0 || effectId > MAX_EFFECTS) break;
 		DEBUG_PRINTLN("SetConstantForce");
-		SetConstantForce((USB_FFBReport_SetConstantForce_Output_Data_t*)data, &g_EffectStates[effectId]);
+		SetConstantForce((USB_FFBReport_SetConstantForce_Output_Data_t*)data, &effectAt(effectId));
 #if FFB_DEBUG
 		PrintEffect(effectId);
 #endif
 		break;
 	case 6:
+		if (effectId == 0 || effectId > MAX_EFFECTS) break;
 		DEBUG_PRINTLN("SetRampForce");
-		SetRampForce((USB_FFBReport_SetRampForce_Output_Data_t*)data, &g_EffectStates[effectId]);
+		SetRampForce((USB_FFBReport_SetRampForce_Output_Data_t*)data, &effectAt(effectId));
 		break;
 	case 7:
 		DEBUG_PRINTLN("SetCustomForceData");

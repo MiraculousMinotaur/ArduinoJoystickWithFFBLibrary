@@ -120,6 +120,7 @@ public:
   int begin(void);
   bool usb_Available();
   int SendReport(uint8_t id, const void* data, int len);
+  int SendReportRaw(const uint8_t* dataWithId, int len);
   int RecvData(byte* data);
   void RecvfromUsb();
   void AppendDescriptor(DynamicHIDSubDescriptor* node);

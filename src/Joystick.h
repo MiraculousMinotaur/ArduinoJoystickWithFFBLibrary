@@ -60,6 +60,13 @@
 #define Y_AXIS_ENABLE                      0x02
 #define FORCE_FEEDBACK_MAXGAIN              100
 
+#ifndef JOYSTICK_ENABLE_SIMULATION_AXES
+#define JOYSTICK_ENABLE_SIMULATION_AXES       1
+#endif
+#ifndef JOYSTICK_ENABLE_HAT_SWITCHES
+#define JOYSTICK_ENABLE_HAT_SWITCHES          1
+#endif
+
 struct Gains{
     uint8_t totalGain         = FORCE_FEEDBACK_MAXGAIN;
 	uint8_t constantGain      = FORCE_FEEDBACK_MAXGAIN;
@@ -101,21 +108,29 @@ private:
 	int16_t	                 _xAxisRotation;
 	int16_t	                 _yAxisRotation;
 	int16_t	                 _zAxisRotation;
+#if JOYSTICK_ENABLE_SIMULATION_AXES
 	int16_t                  _throttle;
 	int16_t                  _rudder;
 	int16_t					 _accelerator;
 	int16_t					 _brake;
 	int16_t					 _steering;
+#endif
+#if JOYSTICK_ENABLE_HAT_SWITCHES
 	int16_t	                 _hatSwitchValues[JOYSTICK_HATSWITCH_COUNT_MAXIMUM];
-    uint8_t                 *_buttonValues = NULL;
+#endif
+    uint8_t                  _buttonValues[4];
 
     // Joystick Settings
     bool                     _autoSendState;
     uint8_t                  _buttonCount;
     uint8_t                  _buttonValuesArraySize = 0;
+#if JOYSTICK_ENABLE_HAT_SWITCHES
 	uint8_t					 _hatSwitchCount;
+#endif
 	uint8_t					 _includeAxisFlags;
+#if JOYSTICK_ENABLE_SIMULATION_AXES
 	uint8_t					 _includeSimulatorFlags;
+#endif
 	int16_t                  _xAxisMinimum = JOYSTICK_DEFAULT_AXIS_MINIMUM;
 	int16_t                  _xAxisMaximum = JOYSTICK_DEFAULT_AXIS_MAXIMUM;
 	int16_t                  _yAxisMinimum = JOYSTICK_DEFAULT_AXIS_MINIMUM;
@@ -128,6 +143,7 @@ private:
 	int16_t                  _ryAxisMaximum = JOYSTICK_DEFAULT_AXIS_MAXIMUM;
 	int16_t                  _rzAxisMinimum = JOYSTICK_DEFAULT_AXIS_MINIMUM;
 	int16_t                  _rzAxisMaximum = JOYSTICK_DEFAULT_AXIS_MAXIMUM;
+#if JOYSTICK_ENABLE_SIMULATION_AXES
 	int16_t                  _rudderMinimum = JOYSTICK_DEFAULT_SIMULATOR_MINIMUM;
 	int16_t                  _rudderMaximum = JOYSTICK_DEFAULT_SIMULATOR_MAXIMUM;
 	int16_t                  _throttleMinimum = JOYSTICK_DEFAULT_SIMULATOR_MINIMUM;
@@ -138,6 +154,7 @@ private:
 	int16_t                  _brakeMaximum = JOYSTICK_DEFAULT_SIMULATOR_MAXIMUM;
 	int16_t                  _steeringMinimum = JOYSTICK_DEFAULT_SIMULATOR_MINIMUM;
 	int16_t                  _steeringMaximum = JOYSTICK_DEFAULT_SIMULATOR_MAXIMUM;
+#endif
 
 	uint8_t                  _hidReportId;
 	uint8_t                  _hidReportSize; 
@@ -165,7 +182,9 @@ private:
 protected:
 	int buildAndSet16BitValue(bool includeValue, int16_t value, int16_t valueMinimum, int16_t valueMaximum, int16_t actualMinimum, int16_t actualMaximum, uint8_t dataLocation[]);
 	int buildAndSetAxisValue(bool includeAxis, int16_t axisValue, int16_t axisMinimum, int16_t axisMaximum, uint8_t dataLocation[]);
+#if JOYSTICK_ENABLE_SIMULATION_AXES
 	int buildAndSetSimulationValue(bool includeValue, int16_t value, int16_t valueMinimum, int16_t valueMaximum, uint8_t dataLocation[]);
+#endif
 
 public:
 	Joystick_(
@@ -188,7 +207,9 @@ public:
 	void begin(bool initAutoSendState = true);
 	void end();
 
+#if FFB_ENABLE_DEFAULT_EFFECT
 	void EnableAutoCenter(int16_t coefficient, int16_t saturation);
+#endif
 	
 	// Set Range Functions
 	inline void setXAxisRange(int16_t minimum, int16_t maximum)
@@ -221,6 +242,7 @@ public:
 		_rzAxisMinimum = minimum;
 		_rzAxisMaximum = maximum;
 	}
+#if JOYSTICK_ENABLE_SIMULATION_AXES
 	inline void setRudderRange(int16_t minimum, int16_t maximum)
 	{
 		_rudderMinimum = minimum;
@@ -246,6 +268,7 @@ public:
 		_steeringMinimum = minimum;
 		_steeringMaximum = maximum;
 	}
+#endif
 
 	// Set Axis Values
 	void setXAxis(int16_t value);
@@ -255,17 +278,21 @@ public:
 	void setRyAxis(int16_t value);
 	void setRzAxis(int16_t value);
 
+#if JOYSTICK_ENABLE_SIMULATION_AXES
 	// Set Simuation Values
 	void setRudder(int16_t value);
 	void setThrottle(int16_t value);
 	void setAccelerator(int16_t value);
 	void setBrake(int16_t value);
 	void setSteering(int16_t value);
+#endif
 
 	void setButton(uint8_t button, uint8_t value);
 	void pressButton(uint8_t button);
 	void releaseButton(uint8_t button);
+#if JOYSTICK_ENABLE_HAT_SWITCHES
 	void setHatSwitch(int8_t hatSwitch, int16_t value);
+#endif
 
 	void sendState();
     // get USB PID data
