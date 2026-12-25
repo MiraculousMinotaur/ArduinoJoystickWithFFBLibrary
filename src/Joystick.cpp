@@ -884,12 +884,12 @@ int32_t Joystick_::ApplyEnvelope(volatile TEffectState& effect, int32_t value)
 
 	if (attackTime > 0 && elapsedTime < attackTime)
 	{
-		newValue = ((int32_t)(magnitude - attackLevel) * (int32_t)elapsedTime) / attackTime;
+		newValue = (((int32_t)magnitude - (int32_t)attackLevel) * (int32_t)elapsedTime) / attackTime;
 		newValue += attackLevel;
 	}
 	if (fadeTime > 0 && duration >= fadeTime && elapsedTime > (duration - fadeTime))
 	{
-		newValue = ((int32_t)(magnitude - fadeLevel) * (int32_t)(duration - elapsedTime));
+		newValue = (((int32_t)magnitude - (int32_t)fadeLevel) * (int32_t)(duration - elapsedTime));
 		newValue /= fadeTime;
 		newValue += fadeLevel;
 	}
