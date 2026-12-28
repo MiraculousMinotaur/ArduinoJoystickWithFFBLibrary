@@ -2,6 +2,12 @@
 
 ## Statement
 
+### v1.3.0 (Memory Optimization):
+
+1. Shrunk `TEffectState::startTime` from `uint64_t` to `uint32_t` (matching `millis()`), removed unused `inertiaT`/`oldSpeed`/`oldAxisPosition` fields in `PIDReportHandler`, and added bounds guards for effect indices and condition axes.
+2. Added compile-time configuration macros (preserving existing defaults): `MAX_EFFECTS` (`14`), `MAX_FFB_AXIS_COUNT` (`2`), `FFB_ENABLE_DEFAULT_EFFECT` (`1`), `JOYSTICK_ENABLE_SIMULATION_AXES` (`1`), and `JOYSTICK_ENABLE_HAT_SWITCHES` (`1`).
+3. Removed `static` from `tempHidReportDescriptor[150]` in `Joystick_::Joystick_()` (reclaiming 150 bytes of `.bss`), replaced heap-allocated `_buttonValues` with a fixed `uint8_t[4]` buffer, eliminated the double stack buffer in `sendState()` via `DynamicHID_::SendReportRaw()`, shrank `SetReport()` idle buffer, and narrowed `ApplyEnvelope()` temporaries with zero/underflow guards.
+
 ### v1.2.0 (Integer / Fixed-Point FFB):
 
 1. Removed all floating-point calculations and `<math.h>` trigonometry (`sin`, `cos`) from FFB effect processing, replacing them with table-free Q14 fixed-point math to reduce Flash and stack usage on ATmega32U4.

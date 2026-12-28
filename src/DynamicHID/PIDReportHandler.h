@@ -16,20 +16,30 @@ public:
 	// The 0th effect is used to remember default effect parameters, and is copied
 	// to index 1 after freeing all effects.
 	volatile uint8_t nextEID;
+#if FFB_ENABLE_DEFAULT_EFFECT
 	volatile TEffectState  g_EffectStates[MAX_EFFECTS + 1];
+#else
+	volatile TEffectState  g_EffectStates[MAX_EFFECTS];
+#endif
 	volatile uint8_t devicePaused;
-	//variables for storing previous values
-	volatile int32_t inertiaT = 0;
-	volatile int16_t oldSpeed = 0;
-	volatile int16_t oldAxisPosition = 0;
 	volatile USB_FFBReport_PIDStatus_Input_Data_t pidState = { 2, 30, 0 };
 	volatile USB_FFBReport_PIDBlockLoad_Feature_Data_t pidBlockLoad;
 	volatile USB_FFBReport_PIDPool_Feature_Data_t pidPoolReport;
 	volatile USB_FFBReport_DeviceGain_Output_Data_t deviceGain;
 
+	inline volatile TEffectState& effectAt(uint8_t id) {
+#if FFB_ENABLE_DEFAULT_EFFECT
+		return g_EffectStates[id];
+#else
+		return g_EffectStates[id - 1];
+#endif
+	}
+
+#if FFB_ENABLE_DEFAULT_EFFECT
 	// Enables a default effect with the given effect parameters.
 	// This function must be called during initialization.
 	void EnableDefaultEffect(const TEffectState &effect);
+#endif
 
 #if FFB_DEBUG
 	// Debug prints the effect at the specified id.

@@ -27,8 +27,15 @@
 #ifndef _PIDREPORTTYPE_H
 #define _PIDREPORTTYPE_H
 
+#ifndef MAX_EFFECTS
 #define MAX_EFFECTS 14
+#endif
+#ifndef MAX_FFB_AXIS_COUNT
 #define MAX_FFB_AXIS_COUNT 0x02
+#endif
+#ifndef FFB_ENABLE_DEFAULT_EFFECT
+#define FFB_ENABLE_DEFAULT_EFFECT 1
+#endif
 #define SIZE_EFFECT sizeof(TEffectState)
 #define MEMORY_SIZE (uint16_t)(MAX_EFFECTS*SIZE_EFFECT)
 #define TO_LT_END_16(x) ((x<<8)&0xFF00)|((x>>8)&0x00FF)
@@ -246,6 +253,6 @@ typedef struct {
 	int16_t  endMagnitude;
 	uint16_t  period; // 0..32767 ms
 	uint16_t duration, elapsedTime;
-	uint64_t startTime;
+	uint32_t startTime;
 } TEffectState;
 #endif

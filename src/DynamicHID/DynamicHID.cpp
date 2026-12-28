@@ -107,6 +107,11 @@ int DynamicHID_::SendReport(uint8_t id, const void* data, int len)
 	return USB_Send(PID_ENDPOINT_IN | TRANSFER_RELEASE, p, len + 1);
 }
 
+int DynamicHID_::SendReportRaw(const uint8_t* dataWithId, int len)
+{
+	return USB_Send(PID_ENDPOINT_IN | TRANSFER_RELEASE, dataWithId, len);
+}
+
 int DynamicHID_::RecvData(byte* data)
 {
 	int count = 0;
@@ -164,11 +169,11 @@ bool DynamicHID_::SetReport(USBSetup& setup) {
 	uint8_t report_id = setup.wValueL;
 	uint8_t report_type = setup.wValueH;
 	uint16_t length = setup.wLength;
-	uint8_t data[10];
 	if (report_type == DYNAMIC_HID_REPORT_TYPE_FEATURE) {
 		if (length == 0)
 		{
-			USB_RecvControl(&data, length);
+			uint8_t dummy = 0;
+			USB_RecvControl(&dummy, length);
 			// Block until data is read (make length negative)
 			//disableFeatureReport();
 			return true;
